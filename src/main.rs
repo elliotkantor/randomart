@@ -2,7 +2,8 @@ fn main() {
     let digest = "16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48";
     let bytes = digest_str_to_bytes(digest);
     let fields = FieldSizes::from_base(8).unwrap();
-    fingerprint_randomart(&bytes, fields, "SHA256", "ED25519", 256);
+    let output = fingerprint_randomart(&bytes, fields, "SHA256", "ED25519", 256);
+    println!("{}", output);
 }
 
 pub fn digest_str_to_bytes(digest: &str) -> Vec<u8> {
@@ -48,8 +49,11 @@ fn fingerprint_randomart(
     algorithm: &str,
     sshkey_type: &str,
     sshkey_size: u32,
-) {
+) -> String {
     const AUGMENTATION_STRING: &str = " .o+=*BOX@%&#/^SE";
+    const CHAR_MAX_SIZE: u32 = 4;
+    let mut output_string =
+        String::with_capacity((fields.width * fields.height * CHAR_MAX_SIZE) as usize);
 
     // Bishop initially centered
     let mut x = fields.width / 2;
@@ -101,10 +105,9 @@ fn fingerprint_randomart(
             + title.chars().count()..fields.width as usize)
             .map(|_| '-')
             .collect();
-        format!("+{}{}{}+", lead_dashes, title, tail_dashes)
+        format!("+{}{}{}+\n", lead_dashes, title, tail_dashes)
     };
     let bottom_line = {
-        // let size_size = sshkey_size.to_string().chars().count();
         let mut hash_title = format!("[{}]", algorithm);
         if hash_title.chars().count() > fields.width as usize {
             hash_title = "".to_string();
@@ -116,10 +119,10 @@ fn fingerprint_randomart(
             + hash_title.chars().count()..fields.width as usize)
             .map(|_| '-')
             .collect();
-        format!("+{}{}{}+", lead_dashes, hash_title, tail_dashes)
+        format!("+{}{}{}+\n", lead_dashes, hash_title, tail_dashes)
     };
 
-    println!("{}", top_line);
+    output_string.push_str(&top_line);
     // Assemble content
     for row in field.iter() {
         let line: String = row
@@ -130,9 +133,11 @@ fn fingerprint_randomart(
                 })
             })
             .collect();
-        println!("|{}|", line);
+
+        output_string.push_str(&format!("|{}|\n", line));
     }
-    println!("{}", bottom_line);
+    output_string.push_str(&bottom_line);
+    output_string
 }
 
 #[cfg(test)]
