@@ -1,0 +1,159 @@
+fn main() {
+    let digest = "16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48";
+    let bytes = digest_str_to_bytes(digest);
+    let fields = FieldSizes::from_base(8).unwrap();
+    fingerprint_randomart(&bytes, fields, "SHA256", "ED25519", 256);
+}
+
+pub fn digest_str_to_bytes(digest: &str) -> Vec<u8> {
+    let cleaned: String = digest.chars().filter(|ch| *ch != ':').collect();
+    let bytes: Vec<u8> = (0..cleaned.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&cleaned[i..i + 2], 16).unwrap())
+        .collect();
+    bytes
+}
+
+#[derive(Debug)]
+pub enum FieldCreateError {
+    NotOddError,
+    BaseLessThanEightError,
+}
+
+pub struct FieldSizes {
+    width: u32,
+    height: u32,
+}
+impl FieldSizes {
+    pub fn new(width: u32, height: u32) -> Result<Self, FieldCreateError> {
+        if width.is_multiple_of(2) || height.is_multiple_of(2) {
+            return Err(FieldCreateError::NotOddError);
+        }
+        Ok(Self { width, height })
+    }
+    pub fn from_base(base: u32) -> Result<Self, FieldCreateError> {
+        if base < 8 {
+            return Err(FieldCreateError::BaseLessThanEightError);
+        }
+        Ok(Self {
+            width: base * 2 + 1,
+            height: base + 1,
+        })
+    }
+}
+
+fn fingerprint_randomart(
+    digest_raw: &[u8],
+    fields: FieldSizes,
+    algorithm: &str,
+    sshkey_type: &str,
+    sshkey_size: u32,
+) {
+    const AUGMENTATION_STRING: &str = " .o+=*BOX@%&#/^SE";
+
+    // Bishop initially centered
+    let mut x = fields.width / 2;
+    let mut y = fields.height / 2;
+
+    // Initialize field with zeros
+    let mut field: Vec<Vec<usize>> = (0..fields.height)
+        .map(|_| (0..fields.width).map(|_| 0usize).collect())
+        .collect();
+
+    // Start character
+    field[y as usize][x as usize] = AUGMENTATION_STRING.chars().count() - 2;
+
+    for byte in digest_raw {
+        let mut input = *byte;
+        for _ in 0..4 {
+            let mut dx: i32 = 1;
+            let mut dy: i32 = 1;
+            if input & 0x1 == 0 {
+                dx = -1;
+            }
+            if input & 0x2 == 0 {
+                dy = -1;
+            }
+            x = x.saturating_add_signed(dx).min(fields.width - 1);
+            y = y.saturating_add_signed(dy).min(fields.height - 1);
+            if field[y as usize][x as usize] < AUGMENTATION_STRING.chars().count() - 2 {
+                field[y as usize][x as usize] += 1;
+            }
+            input >>= 2;
+        }
+    }
+
+    // End character
+    field[y as usize][x as usize] = AUGMENTATION_STRING.chars().count() - 1;
+
+    let top_line = {
+        let mut title = format!("[{} {}]", sshkey_type, sshkey_size);
+        if title.chars().count() > fields.width as usize {
+            title = format!("[{}]", sshkey_type);
+        }
+        if title.chars().count() > fields.width as usize {
+            title = "".to_string();
+        }
+        let lead_dashes: String = (0..(fields.width as usize - title.chars().count()) / 2)
+            .map(|_| '-')
+            .collect();
+        let tail_dashes: String = (((fields.width as usize - title.chars().count()) / 2)
+            + title.chars().count()..fields.width as usize)
+            .map(|_| '-')
+            .collect();
+        format!("+{}{}{}+", lead_dashes, title, tail_dashes)
+    };
+    let bottom_line = {
+        // let size_size = sshkey_size.to_string().chars().count();
+        let mut hash_title = format!("[{}]", algorithm);
+        if hash_title.chars().count() > fields.width as usize {
+            hash_title = "".to_string();
+        }
+        let lead_dashes: String = (0..(fields.width as usize - hash_title.chars().count()) / 2)
+            .map(|_| '-')
+            .collect();
+        let tail_dashes: String = (((fields.width as usize - hash_title.chars().count()) / 2)
+            + hash_title.chars().count()..fields.width as usize)
+            .map(|_| '-')
+            .collect();
+        format!("+{}{}{}+", lead_dashes, hash_title, tail_dashes)
+    };
+
+    println!("{}", top_line);
+    // Assemble content
+    for row in field.iter() {
+        let line: String = row
+            .iter()
+            .map(|us| {
+                AUGMENTATION_STRING.chars().nth(*us).unwrap_or_else(|| {
+                    panic!("out of bounds of augmentation string (index={})", us)
+                })
+            })
+            .collect();
+        println!("|{}|", line);
+    }
+    println!("{}", bottom_line);
+}
+
+#[cfg(test)]
+mod tests {
+    // use super::*;
+
+    #[test]
+    fn first() {
+        // let input = "fc94bc1e5b0987c5843997697ee9fb7";
+        // fingerprint_randomart(FieldSizes::from_base(8).unwrap(), input);
+    }
+}
+
+// +--[ RSA 2048]----+
+// |        .        |
+// |       + .       |
+// |      . B .      |
+// |     o * +       |
+// |    X * S        |
+// |   + O o . .     |
+// |    .   E . o    |
+// |       . . o     |
+// |        . .      |
+// +-----------------+
