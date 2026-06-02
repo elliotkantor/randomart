@@ -91,12 +91,15 @@ fn fingerprint_randomart(
     field[y as usize][x as usize] = AUGMENTATION_STRING.chars().count() - 1;
 
     let top_line = {
-        let mut title = format!("[{} {}]", sshkey_type, sshkey_size);
-        if title.chars().count() > fields.width as usize {
-            title = format!("[{}]", sshkey_type);
-        }
-        if title.chars().count() > fields.width as usize {
-            title = "".to_string();
+        let mut title = "".to_string();
+        if !sshkey_type.is_empty() {
+            title = format!("[{} {}]", sshkey_type, sshkey_size);
+            if title.chars().count() > fields.width as usize {
+                title = format!("[{}]", sshkey_type);
+            }
+            if title.chars().count() > fields.width as usize {
+                title = "".to_string();
+            }
         }
         let lead_dashes: String = (0..(fields.width as usize - title.chars().count()) / 2)
             .map(|_| '-')
@@ -108,9 +111,12 @@ fn fingerprint_randomart(
         format!("+{}{}{}+\n", lead_dashes, title, tail_dashes)
     };
     let bottom_line = {
-        let mut hash_title = format!("[{}]", algorithm);
-        if hash_title.chars().count() > fields.width as usize {
-            hash_title = "".to_string();
+        let mut hash_title = "".to_string();
+        if !algorithm.is_empty() {
+            hash_title = format!("[{}]", algorithm);
+            if hash_title.chars().count() > fields.width as usize {
+                hash_title = "".to_string();
+            }
         }
         let lead_dashes: String = (0..(fields.width as usize - hash_title.chars().count()) / 2)
             .map(|_| '-')
@@ -142,23 +148,28 @@ fn fingerprint_randomart(
 
 #[cfg(test)]
 mod tests {
-    // use super::*;
+    use super::*;
 
     #[test]
     fn first() {
-        // let input = "fc94bc1e5b0987c5843997697ee9fb7";
-        // fingerprint_randomart(FieldSizes::from_base(8).unwrap(), input);
+        let digest = "16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48";
+        let bytes = digest_str_to_bytes(digest);
+        let fields = FieldSizes::from_base(8).unwrap();
+        let output = fingerprint_randomart(&bytes, fields, "", "RSA", 2048);
+        let target = "+---[RSA 2048]----+
+|        .        |
+|       + .       |
+|      . B .      |
+|     o * +       |
+|    X * S        |
+|   + O o . .     |
+|    .   E . o    |
+|       . . o     |
+|        . .      |
++-----------------+
+";
+        println!("{}", output);
+        println!("{}", target);
+        assert_eq!(output, target);
     }
 }
-
-// +--[ RSA 2048]----+
-// |        .        |
-// |       + .       |
-// |      . B .      |
-// |     o * +       |
-// |    X * S        |
-// |   + O o . .     |
-// |    .   E . o    |
-// |       . . o     |
-// |        . .      |
-// +-----------------+
