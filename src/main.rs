@@ -151,7 +151,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn first() {
+    fn from_rsa_digest() {
         let digest = "16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48";
         let bytes = digest_str_to_bytes(digest);
         let fields = FieldSizes::from_base(8).unwrap();
@@ -171,5 +171,32 @@ mod tests {
         println!("{}", output);
         println!("{}", target);
         assert_eq!(output, target);
+    }
+
+    #[test]
+    fn parse_digest_colons() {
+        let digest = "16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48";
+        let bytes = digest_str_to_bytes(digest);
+        let target = [
+            22, 39, 172, 165, 118, 40, 45, 54, 99, 27, 86, 77, 235, 223, 166, 72,
+        ];
+        assert_eq!(bytes, target);
+    }
+
+    #[test]
+    fn parse_digest_no_colons() {
+        let digest = "1627aca576282d36631b564debdfa648";
+        let bytes = digest_str_to_bytes(digest);
+        let target = [
+            22, 39, 172, 165, 118, 40, 45, 54, 99, 27, 86, 77, 235, 223, 166, 72,
+        ];
+        assert_eq!(bytes, target);
+    }
+
+    #[test]
+    #[should_panic]
+    fn parse_digest_invalid() {
+        let digest = "16:27:a/:a5:76:28:2d:36:63:*b:56:4d:eb:df:a6:48";
+        let _bytes = digest_str_to_bytes(digest);
     }
 }
