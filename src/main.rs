@@ -199,4 +199,22 @@ mod tests {
         let digest = "16:27:a/:a5:76:28:2d:36:63:*b:56:4d:eb:df:a6:48";
         let _bytes = digest_str_to_bytes(digest);
     }
+
+    #[test]
+    fn sha256_digest_len() {
+        let input = "arbitrary input!";
+        let digest = sha256::digest(input);
+        let bytes = digest_str_to_bytes(&digest);
+        assert_eq!(bytes.len(), 32);
+    }
+
+    #[test]
+    fn md5_digest_len() {
+        use md5::{Digest, Md5};
+
+        let mut hasher = Md5::new();
+        hasher.update(b"hello world");
+        let hash = hasher.finalize();
+        assert_eq!(hash.len(), 16);
+    }
 }
