@@ -2,7 +2,8 @@ fn main() {
     let digest = "16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48";
     let bytes = digest_str_to_bytes(digest);
     let fields = FieldSizes::from_base(8).unwrap();
-    let output = fingerprint_randomart(&bytes, fields, "SHA256", "ED25519", 256);
+    let border = None;
+    let output = fingerprint_randomart(&bytes, fields, border);
     println!("{}", output);
 }
 
@@ -43,13 +44,22 @@ impl FieldSizes {
     }
 }
 
-fn fingerprint_randomart(
-    digest_raw: &[u8],
-    fields: FieldSizes,
-    algorithm: &str,
-    sshkey_type: &str,
+pub struct Border<'a> {
+    algorithm_name: &'a str,
+    sshkey_type: &'a str,
     sshkey_size: u32,
-) -> String {
+}
+impl<'a> Border<'a> {
+    pub fn new(algorithm_name: &'a str, sshkey_type: &'a str, sshkey_size: u32) -> Self {
+        Self {
+            algorithm_name,
+            sshkey_type,
+            sshkey_size,
+        }
+    }
+}
+
+fn fingerprint_randomart(digest_raw: &[u8], fields: FieldSizes, border: Option<Border>) -> String {
     const AUGMENTATION_STRING: &str = " .o+=*BOX@%&#/^SE";
     const CHAR_MAX_SIZE: u32 = 4;
     let mut output_string =
@@ -79,15 +89,35 @@ fn fingerprint_randomart(
     }
 
     // Start and end characters
-    field[y as usize][x as usize] = AUGMENTATION_STRING.chars().count() - 2;
+    field[(fields.height / 2) as usize][(fields.width / 2) as usize] =
+        AUGMENTATION_STRING.chars().count() - 2;
     field[y as usize][x as usize] = AUGMENTATION_STRING.chars().count() - 1;
 
+    if border.is_none() {
+        return field
+            .iter()
+            .map(|row| {
+                format!(
+                    "{}\n",
+                    row.iter()
+                        .map(|us| {
+                            AUGMENTATION_STRING.chars().nth(*us).unwrap_or_else(|| {
+                                panic!("out of bounds of augmentation string (index={})", us)
+                            })
+                        })
+                        .collect::<String>()
+                )
+            })
+            .collect();
+    }
+
+    let border = border.unwrap();
     let top_line = {
         let mut title = String::new();
-        if !sshkey_type.is_empty() {
-            title = format!("[{} {}]", sshkey_type, sshkey_size);
+        if !border.sshkey_type.is_empty() {
+            title = format!("[{} {}]", border.sshkey_type, border.sshkey_size);
             if title.chars().count() > fields.width as usize {
-                title = format!("[{}]", sshkey_type);
+                title = format!("[{}]", border.sshkey_type);
             }
             if title.chars().count() > fields.width as usize {
                 title = "".to_string();
@@ -104,8 +134,8 @@ fn fingerprint_randomart(
     };
     let bottom_line = {
         let mut hash_title = String::new();
-        if !algorithm.is_empty() {
-            hash_title = format!("[{}]", algorithm);
+        if !border.algorithm_name.is_empty() {
+            hash_title = format!("[{}]", border.algorithm_name);
             if hash_title.chars().count() > fields.width as usize {
                 hash_title = "".to_string();
             }
@@ -147,7 +177,8 @@ mod tests {
         let digest = "16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48";
         let bytes = digest_str_to_bytes(digest);
         let fields = FieldSizes::from_base(8).unwrap();
-        let output = fingerprint_randomart(&bytes, fields, "", "RSA", 2048);
+        let border = Some(Border::new("", "RSA", 2048));
+        let output = fingerprint_randomart(&bytes, fields, border);
         let target = "+---[RSA 2048]----+
 |        .        |
 |       + .       |
@@ -160,6 +191,27 @@ mod tests {
 |        . .      |
 +-----------------+
 ";
+        println!("{}", output);
+        println!("{}", target);
+        assert_eq!(output, target);
+    }
+
+    #[test]
+    fn no_border() {
+        let digest = "16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48";
+        let bytes = digest_str_to_bytes(digest);
+        let fields = FieldSizes::from_base(8).unwrap();
+        let border = None;
+        let output = fingerprint_randomart(&bytes, fields, border);
+        let target = "        .        
+       + .       
+      . B .      
+     o * +       
+    X * S        
+   + O o . .     
+    .   E . o    
+       . . o     
+        . .      \n";
         println!("{}", output);
         println!("{}", target);
         assert_eq!(output, target);
