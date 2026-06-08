@@ -1,17 +1,21 @@
+use std::num::ParseIntError;
+
 fn main() {
     let digest = "16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48";
-    let bytes = digest_str_to_bytes(digest);
-    let fields = FieldSizes::from_base(8).unwrap();
-    let border = None;
+    let bytes = hex_str_to_bytes(digest).expect("failed to parse digest hex");
+    let fields = FieldSizes::default();
+    let border = Some(Border::new("", "RSA", 2048));
     let output = fingerprint_randomart(&bytes, fields, border);
     println!("{}", output);
 }
 
-pub fn digest_str_to_bytes(digest: &str) -> Vec<u8> {
-    let cleaned: String = digest.chars().filter(|ch| *ch != ':').collect();
-    let bytes: Vec<u8> = (0..cleaned.len())
+/// Parse a hexadecimal string to a vector of bytes.
+/// Trims whitespace and removes `:` characters.
+pub fn hex_str_to_bytes(digest: &str) -> Result<Vec<u8>, ParseIntError> {
+    let cleaned: String = digest.trim().chars().filter(|ch| *ch != ':').collect();
+    let bytes = (0..cleaned.len())
         .step_by(2)
-        .map(|i| u8::from_str_radix(&cleaned[i..i + 2], 16).unwrap())
+        .map(|i| u8::from_str_radix(&cleaned[i..i + 2], 16))
         .collect();
     bytes
 }
@@ -27,12 +31,22 @@ pub struct FieldSizes {
     height: u32,
 }
 impl FieldSizes {
+    /// Default output size from OpenSSH C implementation
+    pub fn default() -> Self {
+        Self {
+            width: 17,
+            height: 9,
+        }
+    }
+    /// Create a new output field of arbitrary size.
+    /// Dimensions must be odd.
     pub fn new(width: u32, height: u32) -> Result<Self, FieldCreateError> {
         if width.is_multiple_of(2) || height.is_multiple_of(2) {
             return Err(FieldCreateError::NotOddError);
         }
         Ok(Self { width, height })
     }
+    /// Create a new output field of the default 1:2 aspect ratio.
     pub fn from_base(base: u32) -> Result<Self, FieldCreateError> {
         if base < 8 {
             return Err(FieldCreateError::BaseLessThanEightError);
@@ -59,6 +73,7 @@ impl<'a> Border<'a> {
     }
 }
 
+/// The "drunken bishop" algorithm, ported from OpenSSH's C implementation.
 fn fingerprint_randomart(digest_raw: &[u8], fields: FieldSizes, border: Option<Border>) -> String {
     const AUGMENTATION_STRING: &str = " .o+=*BOX@%&#/^SE";
     const CHAR_MAX_SIZE: u32 = 4;
@@ -175,7 +190,7 @@ mod tests {
     #[test]
     fn from_rsa_digest() {
         let digest = "16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48";
-        let bytes = digest_str_to_bytes(digest);
+        let bytes = hex_str_to_bytes(digest).expect("failed to parse digest hex");
         let fields = FieldSizes::from_base(8).unwrap();
         let border = Some(Border::new("", "RSA", 2048));
         let output = fingerprint_randomart(&bytes, fields, border);
@@ -199,7 +214,7 @@ mod tests {
     #[test]
     fn no_border() {
         let digest = "16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48";
-        let bytes = digest_str_to_bytes(digest);
+        let bytes = hex_str_to_bytes(digest).expect("failed to parse digest hex");
         let fields = FieldSizes::from_base(8).unwrap();
         let border = None;
         let output = fingerprint_randomart(&bytes, fields, border);
@@ -220,7 +235,7 @@ mod tests {
     #[test]
     fn parse_digest_colons() {
         let digest = "16:27:ac:a5:76:28:2d:36:63:1b:56:4d:eb:df:a6:48";
-        let bytes = digest_str_to_bytes(digest);
+        let bytes = hex_str_to_bytes(digest).expect("failed to parse digest hex");
         let target = [
             22, 39, 172, 165, 118, 40, 45, 54, 99, 27, 86, 77, 235, 223, 166, 72,
         ];
@@ -229,8 +244,8 @@ mod tests {
 
     #[test]
     fn parse_digest_no_colons() {
-        let digest = "1627aca576282d36631b564debdfa648";
-        let bytes = digest_str_to_bytes(digest);
+        let digest = "   1627aca576282d36631b564debdfa648\n";
+        let bytes = hex_str_to_bytes(digest).expect("failed to parse digest hex");
         let target = [
             22, 39, 172, 165, 118, 40, 45, 54, 99, 27, 86, 77, 235, 223, 166, 72,
         ];
@@ -238,17 +253,17 @@ mod tests {
     }
 
     #[test]
-    #[should_panic]
     fn parse_digest_invalid() {
         let digest = "16:27:a/:a5:76:28:2d:36:63:*b:56:4d:eb:df:a6:48";
-        let _bytes = digest_str_to_bytes(digest);
+        let bytes = hex_str_to_bytes(digest);
+        assert!(bytes.is_err());
     }
 
     #[test]
     fn sha256_digest_len() {
         let input = "arbitrary input!";
         let digest = sha256::digest(input);
-        let bytes = digest_str_to_bytes(&digest);
+        let bytes = hex_str_to_bytes(&digest).expect("failed to parse digest hex");
         assert_eq!(bytes.len(), 32);
     }
 
@@ -260,5 +275,25 @@ mod tests {
         hasher.update(b"hello world");
         let hash = hasher.finalize();
         assert_eq!(hash.len(), 16);
+    }
+
+    #[test]
+    fn empty_bytes() {
+        let bytes = [];
+        let fields = FieldSizes::from_base(8).unwrap();
+        let border = Some(Border::new("", "RSA", 2048));
+        let output = fingerprint_randomart(&bytes, fields, border);
+        let target = "+---[RSA 2048]----+
+|                 |
+|                 |
+|                 |
+|                 |
+|        E        |
+|                 |
+|                 |
+|                 |
+|                 |
++-----------------+\n";
+        assert_eq!(output, target);
     }
 }
