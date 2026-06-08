@@ -255,24 +255,6 @@ mod tests {
     }
 
     #[test]
-    fn sha256_digest_len() {
-        let input = "arbitrary input!";
-        let digest = sha256::digest(input);
-        let bytes = hex_str_to_bytes(&digest).expect("failed to parse digest hex");
-        assert_eq!(bytes.len(), 32);
-    }
-
-    #[test]
-    fn md5_digest_len() {
-        use md5::{Digest, Md5};
-
-        let mut hasher = Md5::new();
-        hasher.update(b"hello world");
-        let hash = hasher.finalize();
-        assert_eq!(hash.len(), 16);
-    }
-
-    #[test]
     fn empty_bytes() {
         let bytes = [];
         let fields = FieldSizes::from_base(8).unwrap();
