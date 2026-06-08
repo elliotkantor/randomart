@@ -74,7 +74,11 @@ impl<'a> Border<'a> {
 }
 
 /// The "drunken bishop" algorithm, ported from OpenSSH's C implementation.
-fn fingerprint_randomart(digest_raw: &[u8], fields: FieldSizes, border: Option<Border>) -> String {
+pub fn fingerprint_randomart(
+    digest_raw: &[u8],
+    fields: FieldSizes,
+    border: Option<Border>,
+) -> String {
     const AUGMENTATION_STRING: &str = " .o+=*BOX@%&#/^SE";
     const CHAR_MAX_SIZE: u32 = 4;
     let mut output_string =
