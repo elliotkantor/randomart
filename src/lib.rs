@@ -4,11 +4,10 @@ use std::num::ParseIntError;
 /// Trims whitespace and removes `:` characters.
 pub fn hex_str_to_bytes(digest: &str) -> Result<Vec<u8>, ParseIntError> {
     let cleaned: String = digest.trim().chars().filter(|ch| *ch != ':').collect();
-    let bytes = (0..cleaned.len())
+    (0..cleaned.len())
         .step_by(2)
         .map(|i| u8::from_str_radix(&cleaned[i..i + 2], 16))
-        .collect();
-    bytes
+        .collect()
 }
 
 #[derive(Debug)]
@@ -22,13 +21,6 @@ pub struct FieldSizes {
     height: u32,
 }
 impl FieldSizes {
-    /// Default output size from OpenSSH C implementation
-    pub fn default() -> Self {
-        Self {
-            width: 17,
-            height: 9,
-        }
-    }
     /// Create a new output field of arbitrary size.
     /// Dimensions must be odd.
     pub fn new(width: u32, height: u32) -> Result<Self, FieldCreateError> {
@@ -46,6 +38,15 @@ impl FieldSizes {
             width: base * 2 + 1,
             height: base + 1,
         })
+    }
+}
+impl Default for FieldSizes {
+    /// Default output size from OpenSSH C implementation
+    fn default() -> Self {
+        Self {
+            width: 17,
+            height: 9,
+        }
     }
 }
 
@@ -80,9 +81,7 @@ pub fn fingerprint_randomart(
     let mut y = fields.height / 2;
 
     // Initialize field with zeros
-    let mut field: Vec<Vec<usize>> = (0..fields.height)
-        .map(|_| (0..fields.width).map(|_| 0usize).collect())
-        .collect();
+    let mut field = vec![vec![0usize; fields.width as usize]; fields.height as usize];
 
     for byte in digest_raw {
         let mut input = *byte;
@@ -91,7 +90,7 @@ pub fn fingerprint_randomart(
             let dy: i32 = if input & 0x2 != 0 { 1 } else { -1 };
             x = x.saturating_add_signed(dx).min(fields.width - 1);
             y = y.saturating_add_signed(dy).min(fields.height - 1);
-            if field[y as usize][x as usize] < AUGMENTATION_STRING.chars().count() - 2 {
+            if field[y as usize][x as usize] < AUGMENTATION_STRING.len() - 2 {
                 field[y as usize][x as usize] += 1;
             }
             input >>= 2;
@@ -100,44 +99,46 @@ pub fn fingerprint_randomart(
 
     // Start and end characters
     field[(fields.height / 2) as usize][(fields.width / 2) as usize] =
-        AUGMENTATION_STRING.chars().count() - 2;
-    field[y as usize][x as usize] = AUGMENTATION_STRING.chars().count() - 1;
+        AUGMENTATION_STRING.len() - 2;
+    field[y as usize][x as usize] = AUGMENTATION_STRING.len() - 1;
 
-    if border.is_none() {
-        return field
-            .iter()
-            .map(|row| {
-                format!(
-                    "{}\n",
-                    row.iter()
-                        .map(|us| {
-                            AUGMENTATION_STRING.chars().nth(*us).unwrap_or_else(|| {
-                                panic!("out of bounds of augmentation string (index={})", us)
+    let border = match border {
+        Some(border) => border,
+        None => {
+            return field
+                .iter()
+                .map(|row| {
+                    format!(
+                        "{}\n",
+                        row.iter()
+                            .map(|us| {
+                                AUGMENTATION_STRING.chars().nth(*us).unwrap_or_else(|| {
+                                    panic!("out of bounds of augmentation string (index={})", us)
+                                })
                             })
-                        })
-                        .collect::<String>()
-                )
-            })
-            .collect();
-    }
+                            .collect::<String>()
+                    )
+                })
+                .collect();
+        }
+    };
 
-    let border = border.unwrap();
     let top_line = {
         let mut title = String::new();
         if !border.sshkey_type.is_empty() {
             title = format!("[{} {}]", border.sshkey_type, border.sshkey_size);
-            if title.chars().count() > fields.width as usize {
+            if title.len() > fields.width as usize {
                 title = format!("[{}]", border.sshkey_type);
             }
-            if title.chars().count() > fields.width as usize {
+            if title.len() > fields.width as usize {
                 title = "".to_string();
             }
         }
-        let lead_dashes: String = (0..(fields.width as usize - title.chars().count()) / 2)
+        let lead_dashes: String = (0..(fields.width as usize - title.len()) / 2)
             .map(|_| '-')
             .collect();
-        let tail_dashes: String = (((fields.width as usize - title.chars().count()) / 2)
-            + title.chars().count()..fields.width as usize)
+        let tail_dashes: String = (((fields.width as usize - title.len()) / 2) + title.len()
+            ..fields.width as usize)
             .map(|_| '-')
             .collect();
         format!("+{}{}{}+\n", lead_dashes, title, tail_dashes)
@@ -146,15 +147,15 @@ pub fn fingerprint_randomart(
         let mut hash_title = String::new();
         if !border.algorithm_name.is_empty() {
             hash_title = format!("[{}]", border.algorithm_name);
-            if hash_title.chars().count() > fields.width as usize {
+            if hash_title.len() > fields.width as usize {
                 hash_title = "".to_string();
             }
         }
-        let lead_dashes: String = (0..(fields.width as usize - hash_title.chars().count()) / 2)
+        let lead_dashes: String = (0..(fields.width as usize - hash_title.len()) / 2)
             .map(|_| '-')
             .collect();
-        let tail_dashes: String = (((fields.width as usize - hash_title.chars().count()) / 2)
-            + hash_title.chars().count()..fields.width as usize)
+        let tail_dashes: String = (((fields.width as usize - hash_title.len()) / 2)
+            + hash_title.len()..fields.width as usize)
             .map(|_| '-')
             .collect();
         format!("+{}{}{}+\n", lead_dashes, hash_title, tail_dashes)
