@@ -64,20 +64,11 @@ fn fingerprint_randomart(
         .map(|_| (0..fields.width).map(|_| 0usize).collect())
         .collect();
 
-    // Start character
-    field[y as usize][x as usize] = AUGMENTATION_STRING.chars().count() - 2;
-
     for byte in digest_raw {
         let mut input = *byte;
         for _ in 0..4 {
-            let mut dx: i32 = 1;
-            let mut dy: i32 = 1;
-            if input & 0x1 == 0 {
-                dx = -1;
-            }
-            if input & 0x2 == 0 {
-                dy = -1;
-            }
+            let dx: i32 = if input & 0x1 != 0 { 1 } else { -1 };
+            let dy: i32 = if input & 0x2 != 0 { 1 } else { -1 };
             x = x.saturating_add_signed(dx).min(fields.width - 1);
             y = y.saturating_add_signed(dy).min(fields.height - 1);
             if field[y as usize][x as usize] < AUGMENTATION_STRING.chars().count() - 2 {
@@ -87,11 +78,12 @@ fn fingerprint_randomart(
         }
     }
 
-    // End character
+    // Start and end characters
+    field[y as usize][x as usize] = AUGMENTATION_STRING.chars().count() - 2;
     field[y as usize][x as usize] = AUGMENTATION_STRING.chars().count() - 1;
 
     let top_line = {
-        let mut title = "".to_string();
+        let mut title = String::new();
         if !sshkey_type.is_empty() {
             title = format!("[{} {}]", sshkey_type, sshkey_size);
             if title.chars().count() > fields.width as usize {
@@ -111,7 +103,7 @@ fn fingerprint_randomart(
         format!("+{}{}{}+\n", lead_dashes, title, tail_dashes)
     };
     let bottom_line = {
-        let mut hash_title = "".to_string();
+        let mut hash_title = String::new();
         if !algorithm.is_empty() {
             hash_title = format!("[{}]", algorithm);
             if hash_title.chars().count() > fields.width as usize {
