@@ -123,44 +123,8 @@ pub fn fingerprint_randomart(
         }
     };
 
-    let top_line = {
-        let mut title = String::new();
-        if !border.sshkey_type.is_empty() {
-            title = format!("[{} {}]", border.sshkey_type, border.sshkey_size);
-            if title.len() > fields.width as usize {
-                title = format!("[{}]", border.sshkey_type);
-            }
-            if title.len() > fields.width as usize {
-                title = "".to_string();
-            }
-        }
-        let lead_dashes: String = (0..(fields.width as usize - title.len()) / 2)
-            .map(|_| '-')
-            .collect();
-        let tail_dashes: String = (((fields.width as usize - title.len()) / 2) + title.len()
-            ..fields.width as usize)
-            .map(|_| '-')
-            .collect();
-        format!("+{}{}{}+\n", lead_dashes, title, tail_dashes)
-    };
-    let bottom_line = {
-        let mut hash_title = String::new();
-        if !border.algorithm_name.is_empty() {
-            hash_title = format!("[{}]", border.algorithm_name);
-            if hash_title.len() > fields.width as usize {
-                hash_title = "".to_string();
-            }
-        }
-        let lead_dashes: String = (0..(fields.width as usize - hash_title.len()) / 2)
-            .map(|_| '-')
-            .collect();
-        let tail_dashes: String = (((fields.width as usize - hash_title.len()) / 2)
-            + hash_title.len()..fields.width as usize)
-            .map(|_| '-')
-            .collect();
-        format!("+{}{}{}+\n", lead_dashes, hash_title, tail_dashes)
-    };
-
+    let top_line = create_title_line(&border, &fields, TitlePosition::Top);
+    let bottom_line = create_title_line(&border, &fields, TitlePosition::Bottom);
     output_string.push_str(&top_line);
     // Assemble content
     for row in field.iter() {
@@ -177,6 +141,49 @@ pub fn fingerprint_randomart(
     }
     output_string.push_str(&bottom_line);
     output_string
+}
+
+enum TitlePosition {
+    Top,
+    Bottom,
+}
+fn create_title_line(border: &Border, fields: &FieldSizes, position: TitlePosition) -> String {
+    let text: String = match position {
+        TitlePosition::Top => {
+            let type_empty = border.sshkey_type.is_empty();
+            let num_length = (border.sshkey_size.ilog10() + 1) as usize;
+            // Only use type and size if they both fit with space (1), +'s (2), and [] (2)
+            if !type_empty && num_length + border.sshkey_type.len() + 5 < fields.width as usize {
+                format!("[{} {}]", border.sshkey_type, border.sshkey_size)
+            } else {
+                // Try to use type only if that fits
+                if border.sshkey_type.len() + 4 < fields.width as usize {
+                    format!("[{}]", border.sshkey_type)
+                } else {
+                    // If type doesn't fit, don't add a title at all
+                    String::new()
+                }
+            }
+        }
+        TitlePosition::Bottom => {
+            // Make sure algorithm name fits and isn't empty
+            if border.algorithm_name.is_empty()
+                || border.algorithm_name.len() + 4 > fields.width as usize
+            {
+                String::new()
+            } else {
+                format!("[{}]", border.algorithm_name)
+            }
+        }
+    };
+    let lead_count = (fields.width as usize - text.len()) / 2;
+    let follow_count = fields.width as usize - lead_count - text.len();
+    format!(
+        "+{}{}{}+\n",
+        "-".repeat(lead_count),
+        text,
+        "-".repeat(follow_count)
+    )
 }
 
 #[cfg(test)]
